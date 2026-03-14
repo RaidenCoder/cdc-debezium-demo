@@ -1,0 +1,20 @@
+{
+ "name": "orders-connector",
+ "config": {
+   "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+   "topic.prefix": "dbserver1",
+
+   "database.hostname": "mysql",
+   "database.port": "3306",
+   "database.user": "root",
+   "database.password": "root",
+
+   "database.server.id": "1001",
+
+   "database.include.list": "ecommerce",
+   "table.include.list": "ecommerce.orders",
+
+   "database.history.kafka.bootstrap.servers": "kafka:9092",
+   "database.history.kafka.topic": "dbhistory.orders"
+ }
+}
