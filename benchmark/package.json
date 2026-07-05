@@ -1,0 +1,18 @@
+{
+  "name": "cdc-benchmark",
+  "version": "1.0.0",
+  "description": "Load generator + latency/throughput benchmark comparing binlog-based CDC (Debezium) vs polling-based change detection",
+  "main": "load-generator.js",
+  "scripts": {
+    "generate": "node load-generator.js",
+    "binlog-consumer": "node binlog-consumer-benchmark.js",
+    "polling-cdc": "node polling-cdc-benchmark.js",
+    "downstream": "node downstream-service.js"
+  },
+  "dependencies": {
+    "mysql2": "^3.9.0",
+    "kafkajs": "^2.2.4",
+    "express": "^4.19.2",
+    "axios": "^1.7.2"
+  }
+}

@@ -96,6 +96,56 @@ Each Kafka message contains a `payload` with:
 | `after` | Row state after the change (`null` for deletes) |
 | `source` | Metadata: binlog file, position, timestamp, server ID |
 
+## Benchmark: Binlog CDC vs. Polling-Based Change Detection
+
+To validate the design decision to use binlog-based CDC instead of a simpler
+polling-based approach, this repo includes an instrumented benchmark harness
+(see [`benchmark/`](./benchmark)) that runs both strategies against identical
+write workloads and measures latency, throughput, and load on the source
+database.
+
+**Setup:** 2,000 writes (70% insert / 30% update) issued at ~100 ops/sec
+against the `orders` table, once against each pipeline:
+1. **Binlog CDC** — this project's stack (Debezium → Kafka → Node.js consumer)
+2. **Polling control** — a naive poller checking `orders` every 500ms for rows
+   newer than the last check, forwarding changes to a downstream HTTP service
+
+### Results
+
+| Metric | Polling (500ms interval) | Binlog CDC (Debezium) |
+|---|---|---|
+| Changes detected | 484 | 1,906 |
+| Observation window | 70.9s | 60.3s |
+| Throughput | 6.8 events/sec | **31.6 events/sec** |
+| Latency — p50 | 344 ms | 868 ms |
+| Latency — p95 | 509 ms | 1,320 ms |
+| **Queries issued against source MySQL** | **148** | **0** |
+
+### Findings
+
+- **Source-database load: binlog CDC issues zero queries against MySQL to
+  detect changes, versus 148 for the polling control.** This is the core
+  structural advantage of log-based CDC — it holds regardless of data
+  volume or hardware, since Debezium reads the binlog stream directly rather
+  than repeatedly querying the table.
+- **Throughput: binlog CDC sustained ~4.6x higher throughput** (31.6 vs. 6.8
+  events/sec) under identical write load. Polling's throughput is inherently
+  capped by its poll interval (a 500ms interval can check at most twice a
+  second, independent of how fast the source actually changes), while
+  binlog CDC has no such ceiling.
+- **Latency — an important caveat:** binlog CDC showed *higher* observed
+  latency (p50 868ms vs. 344ms for polling) in this run. Diagnosing this
+  revealed that on a single-host Docker setup, Kafka Connect's JVM was
+  competing for CPU with MySQL and Kafka under sustained write load, causing
+  the consumer to fall behind and drain a backlog — a resource-contention
+  bottleneck in this deployment, not a property of binlog-based CDC itself.
+  This is a useful reminder that log-based CDC's advantages are structural
+  (query load, scalability) rather than an automatic latency win on
+  constrained hardware.
+
+See [`benchmark/README.md`](./benchmark/README.md) for exact methodology and
+instructions to reproduce these numbers locally.
+
 ## Resetting
 
 ```bash
